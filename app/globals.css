@@ -1,0 +1,80 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+  h1, h2, h3 {
+    @apply font-display tracking-tight;
+  }
+  :focus-visible {
+    outline: 3px solid #2E6BF6;
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+}
+
+@layer components {
+  .field-label {
+    @apply mb-1.5 block text-sm font-semibold text-ink;
+  }
+  .field-hint {
+    @apply mt-1 text-xs text-ink-mute;
+  }
+  .field-error {
+    @apply mt-1 text-xs font-medium text-coral;
+  }
+  .input {
+    @apply block w-full rounded-xl border border-mist-deep bg-white px-3.5 py-3 text-[15px] text-ink placeholder:text-ink-mute/70
+      transition focus:border-royal focus:outline-none focus:shadow-ring disabled:bg-mist;
+  }
+  .input[aria-invalid="true"] {
+    @apply border-coral focus:shadow-[0_0_0_4px_rgba(242,84,91,.18)];
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-[15px] font-semibold transition
+      disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-primary {
+    @apply btn bg-royal text-white shadow-lift hover:bg-royal-dark active:translate-y-px;
+  }
+  .btn-ghost {
+    @apply btn border border-mist-deep bg-white text-ink hover:border-royal/40 hover:bg-mist;
+  }
+  .btn-danger {
+    @apply btn bg-coral text-white hover:brightness-95;
+  }
+  .btn-sm {
+    @apply rounded-lg px-3 py-2 text-sm;
+  }
+  .panel {
+    @apply rounded-2xl border border-mist-deep/70 bg-white;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold;
+  }
+}
+
+/* The interlinked-rings brand ribbon used behind the kiosk hero. */
+.brand-field {
+  background:
+    radial-gradient(60rem 30rem at 110% -10%, rgba(44, 199, 238, 0.22), transparent 60%),
+    radial-gradient(50rem 30rem at -10% 110%, rgba(46, 107, 246, 0.16), transparent 60%),
+    #EEF3FB;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: white !important; }
+  @page { margin: 12mm; }
+}
