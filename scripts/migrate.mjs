@@ -14,10 +14,17 @@ if (!url) {
   process.exit(0);
 }
 
-const client = new pg.Client({ connectionString: url });
+// All tables live in their own schema so the database can be shared with other apps.
+const schema = process.env.DB_SCHEMA || "vms";
+if (!/^[a-z_][a-z0-9_]{0,62}$/.test(schema)) {
+  console.error("[migrate] DB_SCHEMA must be lowercase letters, digits or _.");
+  process.exit(1);
+}
+const client = new pg.Client({ connectionString: url, options: `-c search_path=${schema},public` });
 await client.connect();
 try {
   await client.query("select pg_advisory_lock(727001)");
+  await client.query(`create schema if not exists ${schema}`);
   const sql = await readFile(new URL("../db/schema.sql", import.meta.url), "utf8");
   await client.query(sql);
   console.log("[migrate] schema up to date");
