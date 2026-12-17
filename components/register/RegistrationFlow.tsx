@@ -237,7 +237,7 @@ export function RegistrationFlow({
 
             {!configured && (
               <p className="mt-4 rounded-xl bg-marigold/15 px-4 py-3 text-sm text-ink">
-                Preview mode: Supabase isn’t connected yet, so submissions won’t be saved. Add your keys to <code>.env.local</code>.
+                Preview mode: no database is connected yet, so submissions won’t be saved. Set <code>DATABASE_URL</code> on the server.
               </p>
             )}
 

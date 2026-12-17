@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { createServiceClient, STORAGE_BUCKET } from "@/lib/supabase/service";
+import { one, tx } from "@/lib/db";
 import { visitorSchema, toVisitorRow, flattenErrors, PHOTO_TYPES, RESUME_TYPES, MAX_FILE_BYTES } from "@/lib/validation";
 import { CATEGORY_MAP } from "@/lib/categories";
 import { rateLimit } from "@/lib/rate-limit";
@@ -8,28 +8,27 @@ import { rateLimit } from "@/lib/rate-limit";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const PUBLIC_FIELDS = "id, visitor_code, full_name, category_slug, person_to_meet, registered_at, departments(name)";
-
 type InsertedVisitor = {
-  id: string;
   visitor_code: string;
   full_name: string;
   category_slug: keyof typeof CATEGORY_MAP;
   person_to_meet: string;
-  registered_at: string;
-  departments: { name: string } | { name: string }[] | null;
+  registered_at: Date;
+  department: string | null;
 };
 
+const PUBLIC_SQL = `select v.visitor_code, v.full_name, v.category_slug, v.person_to_meet, v.registered_at, d.name as department
+  from visitors v left join departments d on d.id = v.department_id where v.submission_key = $1`;
+
 function respond(v: InsertedVisitor, status = 201) {
-  const dept = Array.isArray(v.departments) ? v.departments[0] : v.departments;
   return NextResponse.json(
     {
       visitorCode: v.visitor_code,
       fullName: v.full_name,
       category: v.category_slug,
       personToMeet: v.person_to_meet,
-      department: dept?.name ?? null,
-      registeredAt: v.registered_at,
+      department: v.department,
+      registeredAt: new Date(v.registered_at).toISOString(),
     },
     { status },
   );
@@ -48,19 +47,13 @@ async function sniff(file: File): Promise<string | null> {
   return null;
 }
 
-const EXT: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "application/pdf": "pdf",
-  "application/msword": "doc",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
-};
-
 export async function POST(req: NextRequest) {
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
   if (!rateLimit(`register:${ip}`, 12, 60_000)) {
     return NextResponse.json({ error: "Too many submissions from this device. Wait a minute and try again." }, { status: 429 });
+  }
+  if (!process.env.DATABASE_URL) {
+    return NextResponse.json({ error: "Registration is offline: the database isn’t connected yet. Please ask the receptionist." }, { status: 503 });
   }
 
   let form: FormData;
@@ -92,15 +85,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Some details need fixing.", fields: flattenErrors(parsed.error) }, { status: 422 });
   }
 
-  const supabase = createServiceClient();
-
   // Duplicate protection: the same submission key returns the original record.
-  const existing = await supabase.from("visitors").select(PUBLIC_FIELDS).eq("submission_key", submissionKey.data).maybeSingle();
-  if (existing.data) return respond(existing.data as unknown as InsertedVisitor, 200);
+  const existing = await one<InsertedVisitor>(PUBLIC_SQL, [submissionKey.data]);
+  if (existing) return respond(existing, 200);
 
-  const [{ data: settings }, { data: dept }] = await Promise.all([
-    supabase.from("app_settings").select("photo_required").eq("id", 1).maybeSingle(),
-    supabase.from("departments").select("id").eq("id", parsed.data.departmentId).eq("is_active", true).maybeSingle(),
+  const [settings, dept] = await Promise.all([
+    one<{ photo_required: boolean }>("select photo_required from app_settings where id = 1"),
+    one<{ id: number }>("select id from departments where id = $1 and is_active", [parsed.data.departmentId]),
   ]);
   if (!dept) {
     return NextResponse.json({ error: "Some details need fixing.", fields: { departmentId: "Choose a department from the list" } }, { status: 422 });
@@ -135,38 +126,39 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Some files need fixing.", fields: fileErrors }, { status: 422 });
   }
 
-  // Upload files under a folder named after the submission key (idempotent on retry).
-  const month = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit" }).format(new Date());
-  const folder = `${month.replace("-", "/")}/${submissionKey.data}`;
-  let photoPath: string | null = null;
-  let resumePath: string | null = null;
+  const row: Record<string, unknown> = {
+    ...toVisitorRow(parsed.data),
+    submission_key: submissionKey.data,
+    has_photo: Boolean(photoFile),
+    has_resume: Boolean(resumeFile),
+  };
+  const cols = Object.keys(row);
+  const photoBytes = photoFile ? Buffer.from(await photoFile.arrayBuffer()) : null;
+  const resumeBytes = resumeFile ? Buffer.from(await resumeFile.arrayBuffer()) : null;
 
-  if (photoFile && photoType) {
-    photoPath = `${folder}/photo.${EXT[photoType]}`;
-    const up = await supabase.storage.from(STORAGE_BUCKET).upload(photoPath, photoFile, { contentType: photoType, upsert: true });
-    if (up.error) return NextResponse.json({ error: "Your photo could not be saved. Try again." }, { status: 502 });
-  }
-  if (resumeFile && resumeType) {
-    resumePath = `${folder}/resume.${EXT[resumeType]}`;
-    const up = await supabase.storage.from(STORAGE_BUCKET).upload(resumePath, resumeFile, { contentType: resumeType, upsert: true });
-    if (up.error) return NextResponse.json({ error: "Your résumé could not be saved. Try again." }, { status: 502 });
-  }
-
-  // Timestamps, visit date, status and visitor ID are all set by the database trigger.
-  const insert = await supabase
-    .from("visitors")
-    .insert({ ...toVisitorRow(parsed.data), submission_key: submissionKey.data, photo_path: photoPath, resume_path: resumePath })
-    .select(PUBLIC_FIELDS)
-    .single();
-
-  if (insert.error) {
-    if (insert.error.code === "23505") {
-      const again = await supabase.from("visitors").select(PUBLIC_FIELDS).eq("submission_key", submissionKey.data).single();
-      if (again.data) return respond(again.data as unknown as InsertedVisitor, 200);
+  try {
+    // Visitor + files in one transaction: either everything is saved or nothing is.
+    // Timestamps, visit date, status and visitor ID are set by the database trigger.
+    await tx(async (c) => {
+      const ins = await c.query<{ id: string }>(
+        `insert into visitors (${cols.join(", ")}) values (${cols.map((_, i) => `$${i + 1}`).join(", ")}) returning id`,
+        cols.map((k) => row[k]),
+      );
+      const id = ins.rows[0].id;
+      if (photoBytes && photoType)
+        await c.query("insert into visitor_files (visitor_id, kind, mime, size_bytes, data) values ($1, 'photo', $2, $3, $4)", [id, photoType, photoBytes.length, photoBytes]);
+      if (resumeBytes && resumeType)
+        await c.query("insert into visitor_files (visitor_id, kind, mime, size_bytes, data) values ($1, 'resume', $2, $3, $4)", [id, resumeType, resumeBytes.length, resumeBytes]);
+    });
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") {
+      const again = await one<InsertedVisitor>(PUBLIC_SQL, [submissionKey.data]);
+      if (again) return respond(again, 200);
     }
-    console.error("visitor insert failed", insert.error);
+    console.error("visitor insert failed", (e as Error).message);
     return NextResponse.json({ error: "We could not save your registration. Please ask the receptionist for help." }, { status: 500 });
   }
 
-  return respond(insert.data as unknown as InsertedVisitor);
+  const saved = await one<InsertedVisitor>(PUBLIC_SQL, [submissionKey.data]);
+  return respond(saved!);
 }

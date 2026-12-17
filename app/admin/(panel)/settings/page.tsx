@@ -1,19 +1,21 @@
 import { requireAdmin } from "@/lib/auth";
+import { one, query } from "@/lib/db";
+import type { Department } from "@/lib/types";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { SettingsPanel } from "@/components/admin/SettingsPanel";
 
 export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
-  const { supabase } = await requireAdmin();
-  const [{ data: settings }, { data: departments }] = await Promise.all([
-    supabase.from("app_settings").select("photo_required").eq("id", 1).maybeSingle(),
-    supabase.from("departments").select("id, name, is_active").order("name"),
+  await requireAdmin();
+  const [settings, departments] = await Promise.all([
+    one<{ photo_required: boolean }>("select photo_required from app_settings where id = 1"),
+    query<Department>("select id, name, is_active from departments order by name").then((r) => r.rows),
   ]);
   return (
     <>
       <PageHeader title="Settings" description="Control what visitors see at the check-in kiosk." />
-      <SettingsPanel photoRequired={settings?.photo_required ?? true} departments={departments ?? []} />
+      <SettingsPanel photoRequired={settings?.photo_required ?? true} departments={departments} />
     </>
   );
 }

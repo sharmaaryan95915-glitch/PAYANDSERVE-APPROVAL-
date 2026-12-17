@@ -1,46 +1,23 @@
-import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-export async function middleware(request: NextRequest) {
-  let response = NextResponse.next({ request });
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return response;
+// Fast gate only: sends people without a session cookie to the login page.
+// The session itself is verified against the database on every admin page,
+// action and API call (lib/auth.ts).
+const SESSION_COOKIE = "ps_admin_session";
 
-  const supabase = createServerClient(url, key, {
-    cookies: {
-      getAll: () => request.cookies.getAll(),
-      setAll: (toSet) => {
-        toSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({ request });
-        toSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
-      },
-    },
-  });
-
-  // Refreshes the session cookie; must run before any redirect decision.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+export function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
-  const isLogin = path === "/admin/login";
-  const isProtected = (path.startsWith("/admin") && !isLogin) || path.startsWith("/api/admin");
-
-  if (isProtected && !user) {
+  const hasSession = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
+  if (path === "/admin/login") return NextResponse.next();
+  if (!hasSession) {
     if (path.startsWith("/api/")) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
     const to = request.nextUrl.clone();
     to.pathname = "/admin/login";
+    to.search = "";
     to.searchParams.set("next", path);
     return NextResponse.redirect(to);
   }
-  if (isLogin && user) {
-    const to = request.nextUrl.clone();
-    to.pathname = "/admin";
-    to.search = "";
-    return NextResponse.redirect(to);
-  }
-  return response;
+  return NextResponse.next();
 }
 
 export const config = {

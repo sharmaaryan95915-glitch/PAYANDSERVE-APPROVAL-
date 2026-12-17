@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import { requireAdmin } from "@/lib/auth";
-import { STORAGE_BUCKET } from "@/lib/supabase/service";
+import { one } from "@/lib/db";
+import { DETAIL_SQL } from "@/lib/visitor-query";
 import { CATEGORY_MAP } from "@/lib/categories";
 import { formatDateTime, formatPlainDate, formatTimeSeconds } from "@/lib/time";
 import type { Visitor } from "@/lib/types";
@@ -13,17 +14,16 @@ export const dynamic = "force-dynamic";
 export default async function PrintVisitor({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const { supabase } = await requireAdmin();
-  const { data } = await supabase.from("visitors").select("*, departments(name)").eq("id", id).maybeSingle();
-  if (!data) notFound();
-  const v = data as Visitor;
+  await requireAdmin();
+  const v = await one<Visitor>(`${DETAIL_SQL} where v.id = $1`, [id]);
+  if (!v) notFound();
   const cat = CATEGORY_MAP[v.category_slug];
-  const photo = v.photo_path ? (await supabase.storage.from(STORAGE_BUCKET).createSignedUrl(v.photo_path, 600)).data?.signedUrl : undefined;
+  const photo = v.has_photo ? `/api/admin/files/${v.id}/photo` : undefined;
 
   const rows: [string, unknown][] = [
     ["Visitor ID", v.visitor_code], ["Category", cat?.name], ["Mobile", v.mobile], ["Email", v.email],
     ["Gender", v.gender?.replace(/_/g, " ")], ["Age", v.age], ["Address", `${v.address}, ${v.city}, ${v.state}`],
-    ["Purpose", v.purpose], ["Person to meet", v.person_to_meet], ["Department", v.departments?.name],
+    ["Purpose", v.purpose], ["Person to meet", v.person_to_meet], ["Department", v.department_name],
     ["Appointment", v.appointment_status === "with_appointment" ? "With appointment" : "Without appointment"],
     ["Company / organisation", v.company_name], ["Relationship", v.relationship],
     ["Position", v.position_applied], ["Experience", v.experience_level === "experienced" ? `Experienced, ${v.experience_years ?? "?"} yrs` : v.experience_level ? "Fresher" : null],

@@ -23,25 +23,25 @@ export interface Visitor {
   relationship: string | null;
   position_applied: string | null;
   experience_level: "fresher" | "experienced" | null;
-  experience_years: number | null;
+  experience_years: number | string | null;
   qualification: string | null;
   interview_round: string | null;
   interviewer_name: string | null;
-  resume_path: string | null;
   business_name: string | null;
   business_type: string | null;
-  loan_requirement: number | null;
+  loan_requirement: number | string | null;
   business_city: string | null;
   visit_reason: string | null;
-  photo_path: string | null;
+  has_photo: boolean;
+  has_resume: boolean;
   status: VisitorStatus;
   visit_date: string;
-  registered_at: string;
-  submitted_at: string;
-  checked_in_at: string | null;
-  checked_out_at: string | null;
-  updated_at: string;
-  departments?: { name: string } | null;
+  registered_at: string | Date;
+  submitted_at: string | Date;
+  checked_in_at: string | Date | null;
+  checked_out_at: string | Date | null;
+  updated_at: string | Date;
+  department_name: string | null;
 }
 
 export interface Department {

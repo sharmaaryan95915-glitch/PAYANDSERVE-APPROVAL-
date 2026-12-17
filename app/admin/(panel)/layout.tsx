@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: { default: "Admin", template: "%s · 
 export const dynamic = "force-dynamic";
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
-  const { admin } = await requireAdmin();
+  const admin = await requireAdmin();
   return (
     <div className="min-h-dvh bg-mist lg:grid lg:grid-cols-[248px_1fr]">
       <AdminNav email={admin.email} name={admin.full_name} />
