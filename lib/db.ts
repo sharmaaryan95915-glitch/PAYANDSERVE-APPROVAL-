@@ -10,10 +10,16 @@ export function isDbConfigured() {
   return Boolean(process.env.DATABASE_URL);
 }
 
+// All tables live in their own schema (default "vms") so the database can be shared with other apps.
+const SCHEMA = /^[a-z_][a-z0-9_]{0,62}$/.test(process.env.DB_SCHEMA || "") ? process.env.DB_SCHEMA! : "vms";
+
 function pool() {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set. Copy .env.example to .env.local and fill it in.");
   if (!global.__pgPool) {
-    global.__pgPool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5, idleTimeoutMillis: 30_000 });
+    global.__pgPool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      options: `-c search_path=${SCHEMA},public`,
+      max: 5, idleTimeoutMillis: 30_000 });
     global.__pgPool.on("error", (e) => console.error("[db] idle client error", e.message));
   }
   return global.__pgPool;

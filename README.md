@@ -61,7 +61,8 @@ Any PostgreSQL 14+ works (Render, Neon, a local install…). Copy its connection
 ```bash
 cp .env.example .env.local
 ```
-Set `DATABASE_URL`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Never commit `.env.local`.
+Set `DATABASE_URL`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Never commit `.env.local`. Tables are created in their own
+schema (`vms`, or `DB_SCHEMA`), so the database can be shared with other apps.
 
 ### 3. Install and run
 ```bash
