@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Briefcase, CalendarDays, CalendarRange, Download, Landmark, UserRound } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
-import { LIST_COLUMNS, toTableRows } from "@/lib/visitor-query";
+import { LIST_SQL, toTableRows, type ListRow } from "@/lib/visitor-query";
+import { one, query } from "@/lib/db";
 import { todayIST, formatPlainDate } from "@/lib/time";
 import { VisitorTable } from "@/components/admin/VisitorTable";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -13,15 +14,26 @@ export const metadata = { title: "Dashboard" };
 type Stats = { today: number; month: number; interview: number; ldp: number; general: number; checked_in: number; total: number };
 
 export default async function Dashboard() {
-  const { supabase } = await requireAdmin();
+  await requireAdmin();
   const today = todayIST();
-  const [statsRes, todayRes, insideRes] = await Promise.all([
-    supabase.rpc("dashboard_stats"),
-    supabase.from("visitors").select(LIST_COLUMNS).eq("visit_date", today).order("registered_at", { ascending: false }).limit(15),
-    supabase.from("visitors").select(LIST_COLUMNS).eq("status", "checked_in").lt("visit_date", today).order("registered_at", { ascending: false }).limit(10),
+  const [stats, todayRes, staleRes] = await Promise.all([
+    one<Record<keyof Stats, string>>(
+      `select count(*) filter (where visit_date = $1::date) as today,
+              count(*) filter (where date_trunc('month', visit_date) = date_trunc('month', $1::date)) as month,
+              count(*) filter (where category_slug = 'interview' and date_trunc('month', visit_date) = date_trunc('month', $1::date)) as interview,
+              count(*) filter (where category_slug = 'ldp-customer' and date_trunc('month', visit_date) = date_trunc('month', $1::date)) as ldp,
+              count(*) filter (where category_slug = 'general' and date_trunc('month', visit_date) = date_trunc('month', $1::date)) as general,
+              count(*) filter (where status = 'checked_in') as checked_in,
+              count(*) as total
+         from visitors`,
+      [today],
+    ),
+    query<ListRow>(`${LIST_SQL} where v.visit_date = $1 order by v.registered_at desc limit 15`, [today]),
+    query<ListRow>(`${LIST_SQL} where v.status = 'checked_in' and v.visit_date < $1 order by v.registered_at desc limit 10`, [today]),
   ]);
-  const s = (statsRes.data ?? { today: 0, month: 0, interview: 0, ldp: 0, general: 0, checked_in: 0, total: 0 }) as Stats;
-  const [rows, stale] = await Promise.all([toTableRows(supabase, todayRes.data), toTableRows(supabase, insideRes.data)]);
+  const s = Object.fromEntries(Object.entries(stats ?? {}).map(([k, v]) => [k, Number(v)])) as Stats;
+  const rows = toTableRows(todayRes.rows);
+  const stale = toTableRows(staleRes.rows);
 
   const tiles = [
     { label: "Visitors today", value: s.today, icon: CalendarDays, color: "#2E6BF6", href: `/admin/visitors?from=${today}&to=${today}` },

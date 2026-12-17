@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, FileSpreadsheet, FileText } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
-import { applyFilters, LIST_COLUMNS, PAGE_SIZE, readFilters, toTableRows } from "@/lib/visitor-query";
+import { buildWhere, LIST_SQL, PAGE_SIZE, readFilters, toTableRows, type ListRow } from "@/lib/visitor-query";
+import { query } from "@/lib/db";
 import { VisitorTable } from "@/components/admin/VisitorTable";
 import { FilterBar } from "@/components/admin/FilterBar";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -9,20 +10,30 @@ import { PageHeader } from "@/components/admin/PageHeader";
 export const metadata = { title: "Visitor history" };
 
 export default async function VisitorsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { supabase } = await requireAdmin();
+  await requireAdmin();
   const filters = readFilters(await searchParams);
-  const page = Math.max(1, Number(filters.page) || 1);
-  const from = (page - 1) * PAGE_SIZE;
+  const page = Math.max(1, Math.min(10_000, Number(filters.page) || 1));
+  const offset = (page - 1) * PAGE_SIZE;
+  const where = buildWhere(filters);
 
-  const query = applyFilters(supabase.from("visitors").select(LIST_COLUMNS, { count: "exact" }), filters)
-    .order("registered_at", { ascending: false })
-    .range(from, from + PAGE_SIZE - 1);
-  const [{ data, count, error }, { data: departments }] = await Promise.all([
-    query,
-    supabase.from("departments").select("id, name").order("name"),
-  ]);
-  const rows = await toTableRows(supabase, data);
-  const total = count ?? 0;
+  let error = false;
+  let rows: ReturnType<typeof toTableRows> = [];
+  let total = 0;
+  let departments: { id: number; name: string }[] = [];
+  try {
+    const n = where.params.length;
+    const [list, count, deps] = await Promise.all([
+      query<ListRow>(`${LIST_SQL} ${where.sql} order by v.registered_at desc limit $${n + 1} offset $${n + 2}`, [...where.params, PAGE_SIZE, offset]),
+      query<{ n: string }>(`select count(*) as n from visitors v ${where.sql}`, where.params),
+      query<{ id: number; name: string }>("select id, name from departments order by name"),
+    ]);
+    rows = toTableRows(list.rows);
+    total = Number(count.rows[0]?.n ?? 0);
+    departments = deps.rows;
+  } catch (e) {
+    console.error("visitor list failed", (e as Error).message);
+    error = true;
+  }
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const qs = (extra: Record<string, string>) => {
@@ -48,7 +59,7 @@ export default async function VisitorsPage({ searchParams }: { searchParams: Pro
         }
       />
       <section className="panel">
-        <FilterBar filters={filters} departments={departments ?? []} />
+        <FilterBar filters={filters} departments={departments} />
         {error ? (
           <p className="px-6 py-10 text-center text-coral">Visitor records could not be loaded. Refresh the page to try again.</p>
         ) : (

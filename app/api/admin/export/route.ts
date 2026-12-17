@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAdmin } from "@/lib/auth";
-import { applyFilters, readFilters } from "@/lib/visitor-query";
+import { buildWhere, DETAIL_SQL, readFilters } from "@/lib/visitor-query";
+import { query } from "@/lib/db";
 import { CATEGORY_MAP } from "@/lib/categories";
-import { formatPlainDate, formatTimeSeconds, todayIST } from "@/lib/time";
+import { formatDateTime, formatPlainDate, formatTimeSeconds, todayIST } from "@/lib/time";
 import type { Visitor } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -25,28 +26,28 @@ const COLUMNS: Col[] = [
   ["Category", (v) => CATEGORY_MAP[v.category_slug]?.name ?? v.category_slug],
   ["Purpose", (v) => v.purpose],
   ["Person to meet", (v) => v.person_to_meet],
-  ["Department", (v) => v.departments?.name],
+  ["Department", (v) => v.department_name],
   ["Appointment", (v) => (v.appointment_status === "with_appointment" ? "With appointment" : "Without appointment")],
   ["Message", (v) => v.message],
   ["Company / organisation", (v) => v.company_name],
   ["Relationship", (v) => v.relationship],
   ["Position applied", (v) => v.position_applied],
-  ["Experience", (v) => (v.experience_level === "experienced" ? `Experienced (${v.experience_years ?? "?"} yrs)` : v.experience_level ? "Fresher" : null)],
+  ["Experience", (v) => (v.experience_level === "experienced" ? `Experienced (${v.experience_years != null ? Number(v.experience_years) : "?"} yrs)` : v.experience_level ? "Fresher" : null)],
   ["Qualification", (v) => v.qualification],
   ["Interview round", (v) => v.interview_round],
   ["Interviewer", (v) => v.interviewer_name],
-  ["Résumé on file", (v) => (v.resume_path ? "Yes" : "No")],
+  ["Résumé on file", (v) => (v.has_resume ? "Yes" : "No")],
   ["Business name", (v) => v.business_name],
   ["Business type", (v) => v.business_type],
-  ["Loan requirement (INR)", (v) => v.loan_requirement],
+  ["Loan requirement (INR)", (v) => (v.loan_requirement == null ? null : Number(v.loan_requirement))],
   ["Business city", (v) => v.business_city],
   ["Reason for visit", (v) => v.visit_reason],
-  ["Photo on file", (v) => (v.photo_path ? "Yes" : "No")],
+  ["Photo on file", (v) => (v.has_photo ? "Yes" : "No")],
   ["Arrival date", (v) => formatPlainDate(v.visit_date)],
   ["Arrival time (IST)", (v) => formatTimeSeconds(v.registered_at)],
   ["Status", (v) => (v.status === "checked_in" ? "Inside" : "Checked out")],
-  ["Checked out at (IST)", (v) => (v.checked_out_at ? `${formatPlainDate(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(v.checked_out_at)))} ${formatTimeSeconds(v.checked_out_at)}` : null)],
-  ["Registered at (UTC ISO)", (v) => v.registered_at],
+  ["Checked out at (IST)", (v) => (v.checked_out_at ? `${formatDateTime(v.checked_out_at)}` : null)],
+  ["Registered at (UTC ISO)", (v) => new Date(v.registered_at).toISOString()],
 ];
 
 /** Neutralises spreadsheet formula injection and escapes CSV. */
@@ -72,16 +73,18 @@ export async function GET(req: NextRequest) {
   const format = sp.get("format") === "xlsx" ? "xlsx" : "csv";
   const id = sp.get("id");
 
-  let query = admin.supabase.from("visitors").select("*, departments(name)");
-  if (id) {
-    if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
-    query = query.eq("id", id);
-  } else {
-    query = applyFilters(query, readFilters(Object.fromEntries(sp.entries())));
+  let rows: Visitor[];
+  try {
+    if (id) {
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
+      rows = (await query<Visitor>(`${DETAIL_SQL} where v.id = $1`, [id])).rows;
+    } else {
+      const where = buildWhere(readFilters(Object.fromEntries(sp.entries())));
+      rows = (await query<Visitor>(`${DETAIL_SQL} ${where.sql} order by v.registered_at desc limit ${MAX_ROWS}`, where.params)).rows;
+    }
+  } catch {
+    return NextResponse.json({ error: "Export failed" }, { status: 500 });
   }
-  const { data, error } = await query.order("registered_at", { ascending: false }).limit(MAX_ROWS);
-  if (error) return NextResponse.json({ error: "Export failed" }, { status: 500 });
-  const rows = (data ?? []) as Visitor[];
 
   const name = id && rows[0] ? `visitor-${rows[0].visitor_code}` : `payandserve-visitors-${todayIST()}`;
 

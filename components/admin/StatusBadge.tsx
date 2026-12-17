@@ -1,6 +1,6 @@
 import { formatTime } from "@/lib/time";
 
-export function StatusBadge({ status, at, showTime = false }: { status: "checked_in" | "checked_out"; at?: string | null; showTime?: boolean }) {
+export function StatusBadge({ status, at, showTime = false }: { status: "checked_in" | "checked_out"; at?: string | Date | null; showTime?: boolean }) {
   return status === "checked_in" ? (
     <span className="chip whitespace-nowrap text-[#0B8A63]" style={{ backgroundColor: "rgba(18,184,134,.12)" }}>
       <span className="h-1.5 w-1.5 rounded-full bg-mint" aria-hidden /> Inside

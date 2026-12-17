@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Download, FileText, Pencil, Printer } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
-import { STORAGE_BUCKET } from "@/lib/supabase/service";
+import { one, query } from "@/lib/db";
+import { DETAIL_SQL } from "@/lib/visitor-query";
 import { CATEGORY_MAP } from "@/lib/categories";
 import { formatDateTime, formatPlainDate, formatTimeSeconds } from "@/lib/time";
 import type { Visitor } from "@/lib/types";
@@ -31,22 +32,22 @@ export default async function VisitorProfile({
   const { id } = await params;
   const { edit } = await searchParams;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const { supabase } = await requireAdmin();
+  await requireAdmin();
 
-  const [{ data }, { data: logs }, { data: departments }] = await Promise.all([
-    supabase.from("visitors").select("*, departments(name)").eq("id", id).maybeSingle(),
-    supabase.from("visit_logs").select("id, action, note, created_at").eq("visitor_id", id).order("created_at", { ascending: false }),
-    supabase.from("departments").select("id, name, is_active").order("name"),
+  const [v, logs, departments] = await Promise.all([
+    one<Visitor>(`${DETAIL_SQL} where v.id = $1`, [id]),
+    query<{ id: string; action: string; note: string | null; created_at: Date; by_email: string | null }>(
+      `select l.id, l.action, l.note, l.created_at, a.email as by_email
+         from visit_logs l left join admin_users a on a.id = l.performed_by
+        where l.visitor_id = $1 order by l.created_at desc, l.id desc`,
+      [id],
+    ).then((r) => r.rows),
+    query<{ id: number; name: string; is_active: boolean }>("select id, name, is_active from departments order by name").then((r) => r.rows),
   ]);
-  if (!data) notFound();
-  const v = data as Visitor;
+  if (!v) notFound();
   const cat = CATEGORY_MAP[v.category_slug];
-
-  const paths = [v.photo_path, v.resume_path].filter((p): p is string => !!p);
-  const signed = paths.length ? (await supabase.storage.from(STORAGE_BUCKET).createSignedUrls(paths, 60 * 15)).data ?? [] : [];
-  const url = (p: string | null) => (p ? signed.find((s) => s.path === p)?.signedUrl : undefined);
-  const photoUrl = url(v.photo_path);
-  const resumeUrl = url(v.resume_path);
+  const photoUrl = v.has_photo ? `/api/admin/files/${v.id}/photo` : undefined;
+  const resumeUrl = v.has_resume ? `/api/admin/files/${v.id}/resume` : undefined;
 
   const extra = cat?.extra;
   const isCareer = extra === "interview" || extra === "job-seeker";
@@ -63,7 +64,7 @@ export default async function VisitorProfile({
           <div className="aspect-[3/4] w-36 shrink-0 overflow-hidden rounded-2xl bg-mist-deep">
             {photoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <a href={photoUrl} target="_blank" rel="noreferrer"><img src={photoUrl} alt={`Photo of ${v.full_name}`} className="h-full w-full object-cover" /></a>
+              <a href={photoUrl} target="_blank" rel="noopener"><img src={photoUrl} alt={`Photo of ${v.full_name}`} className="h-full w-full object-cover" /></a>
             ) : (
               <div className="grid h-full place-items-center font-display text-4xl font-bold text-ink-mute">{v.full_name.slice(0, 1)}</div>
             )}
@@ -99,7 +100,7 @@ export default async function VisitorProfile({
       {edit ? (
         <section className="panel mt-6 p-6">
           <h2 className="mb-5 text-xl font-semibold">Edit details</h2>
-          <VisitorEditForm id={v.id} initial={visitorToForm(v)} departments={departments ?? []} />
+          <VisitorEditForm id={v.id} initial={visitorToForm(v)} departments={departments} />
         </section>
       ) : (
         <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
@@ -109,18 +110,18 @@ export default async function VisitorProfile({
               ["Address", v.address], ["City", v.city], ["State", v.state],
             ]} />
             <Details title="Visit information" rows={[
-              ["Category", cat?.name], ["Purpose", v.purpose], ["Person to meet", v.person_to_meet], ["Department", v.departments?.name],
+              ["Category", cat?.name], ["Purpose", v.purpose], ["Person to meet", v.person_to_meet], ["Department", v.department_name],
               ["Appointment", v.appointment_status === "with_appointment" ? "With appointment" : "Without appointment"],
               ["Company / organisation", v.company_name], ["Relationship", v.relationship], ["Message", v.message],
             ]} />
             {isCareer && (
               <Details title={extra === "interview" ? "Interview details" : "Job search details"} rows={[
                 ["Position", v.position_applied],
-                ["Experience", v.experience_level === "experienced" ? `Experienced, ${v.experience_years ?? "?"} years` : v.experience_level ? "Fresher" : null],
+                ["Experience", v.experience_level === "experienced" ? `Experienced, ${v.experience_years != null ? Number(v.experience_years) : "?"} years` : v.experience_level ? "Fresher" : null],
                 ["Qualification", v.qualification], ["Interview round", v.interview_round], ["Interviewer", v.interviewer_name],
               ]}>
                 {resumeUrl ? (
-                  <a href={resumeUrl} target="_blank" rel="noreferrer" className="btn-ghost btn-sm mt-4"><FileText className="h-4 w-4" aria-hidden /> Open résumé</a>
+                  <a href={resumeUrl} className="btn-ghost btn-sm mt-4"><FileText className="h-4 w-4" aria-hidden /> Download résumé</a>
                 ) : (
                   <p className="mt-4 text-sm text-ink-mute">No résumé uploaded.</p>
                 )}
@@ -137,11 +138,14 @@ export default async function VisitorProfile({
           <aside className="panel h-fit p-5">
             <h2 className="text-lg font-semibold">Visit log</h2>
             <ol className="mt-4 space-y-4 border-l-2 border-mist-deep pl-4">
-              {(logs ?? []).map((l) => (
+              {logs.map((l) => (
                 <li key={l.id} className="relative">
                   <span className="absolute -left-[1.4rem] top-1.5 h-2.5 w-2.5 rounded-full bg-royal ring-4 ring-white" aria-hidden />
                   <p className="text-sm font-semibold">{LOG_LABEL[l.action] ?? l.action}</p>
-                  <p className="text-xs text-ink-mute">{formatDateTime(l.created_at)}</p>
+                  <p className="text-xs text-ink-mute">
+                    {formatDateTime(l.created_at)}
+                    {l.by_email ? ` by ${l.by_email}` : ""}
+                  </p>
                 </li>
               ))}
             </ol>

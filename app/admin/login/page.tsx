@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { LoginForm } from "./LoginForm";
 import { Logo } from "@/components/Logo";
+import { redirect } from "next/navigation";
+import { alreadySignedIn } from "./actions";
 
 export const metadata: Metadata = { title: "Staff sign-in" };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const next = sp.next?.startsWith("/admin") ? sp.next : "/admin";
+  const next = sp.next?.startsWith("/admin") && !sp.next.startsWith("//") ? sp.next : "/admin";
+  if (await alreadySignedIn()) redirect(next);
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
       <section className="relative hidden overflow-hidden bg-ink p-12 text-white lg:flex lg:flex-col lg:justify-between">
@@ -25,7 +28,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </div>
           <h2 className="mt-10 text-3xl font-bold lg:mt-0">Staff sign-in</h2>
           <p className="mt-2 text-ink-soft">For reception and admin team members only.</p>
-          <LoginForm next={next} defaultEmail={process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? ""} notAdmin={sp.error === "not-admin"} />
+          <LoginForm next={next} defaultEmail={process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? ""} />
         </div>
       </section>
     </div>
