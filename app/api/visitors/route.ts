@@ -112,14 +112,14 @@ export async function POST(req: NextRequest) {
   let resumeType: string | null = null;
   if (photoFile) {
     photoType = await sniff(photoFile);
-    if (photoFile.size > MAX_FILE_BYTES) fileErrors.photo = "Photo must be under 5 MB";
+    if (photoFile.size > MAX_FILE_BYTES) fileErrors.photo = "Photo must be under 3 MB";
     else if (!photoType || !PHOTO_TYPES.includes(photoType)) fileErrors.photo = "Photo must be a JPG, PNG or WebP image";
   }
   if (resumeFile) {
     const extra = CATEGORY_MAP[parsed.data.category].extra;
     resumeType = await sniff(resumeFile);
     if (extra !== "interview" && extra !== "job-seeker") fileErrors.resume = "Résumé upload is only for job applicants";
-    else if (resumeFile.size > MAX_FILE_BYTES) fileErrors.resume = "Résumé must be under 5 MB";
+    else if (resumeFile.size > MAX_FILE_BYTES) fileErrors.resume = "Résumé must be under 3 MB";
     else if (!resumeType || !RESUME_TYPES.includes(resumeType)) fileErrors.resume = "Résumé must be a PDF or Word document";
   }
   if (Object.keys(fileErrors).length) {

@@ -125,7 +125,8 @@ export const RESUME_TYPES = [
   "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ];
-export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+// 3 MB keeps photo + résumé under the 4.5 MB request limit of serverless hosts (Vercel).
+export const MAX_FILE_BYTES = 3 * 1024 * 1024;
 
 /** Maps parsed form data to database column names. */
 export function toVisitorRow(v: VisitorParsed) {
