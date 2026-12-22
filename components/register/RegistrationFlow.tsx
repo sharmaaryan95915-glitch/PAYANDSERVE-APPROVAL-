@@ -103,7 +103,7 @@ export function RegistrationFlow({
     }
     if (fields.includes("photo") && photoRequired && !photo) next.photo = "Take or upload a photograph to continue";
     if (fields.includes("resume") && resume) {
-      if (resume.size > MAX_FILE_BYTES) next.resume = "Résumé must be under 5 MB";
+      if (resume.size > MAX_FILE_BYTES) next.resume = "Résumé must be under 3 MB";
       else if (resume.type && !RESUME_TYPES.includes(resume.type)) next.resume = "Upload a PDF or Word document";
     }
     setErrors(next);
@@ -455,7 +455,7 @@ function ResumeInput({ file, onChange, error }: { file: File | null; onChange: (
   return (
     <div className="sm:col-span-2">
       <span className="field-label">
-        Résumé <span className="font-normal text-ink-mute">(optional — PDF or Word, up to 5 MB)</span>
+        Résumé <span className="font-normal text-ink-mute">(optional — PDF or Word, up to 3 MB)</span>
       </span>
       <label
         className={clsx(

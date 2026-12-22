@@ -76,6 +76,15 @@ On every start, `scripts/migrate.mjs` applies `db/schema.sql` (safe to repeat) a
 
 Kiosk: <http://localhost:3000> · Admin: <http://localhost:3000/admin>
 
+### Deploying on Vercel + Neon (recommended)
+1. Create a Postgres database on [Neon](https://neon.tech) (region Singapore) and copy its **direct** connection
+   string (the host without `-pooler`).
+2. On [Vercel](https://vercel.com), **Add New → Project**, import this repository, and add the environment variables
+   `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `NEXT_PUBLIC_ADMIN_EMAIL`. Click **Deploy**.
+
+Vercel runs `npm run vercel-build`, which applies the schema and creates the admin before building.
+`vercel.json` keeps the functions in Singapore (`sin1`), next to the database.
+
 ### Deploying on Render
 Web service with build command `npm ci && npm run build` and start command `npm start`, plus environment variables
 `DATABASE_URL` (the database's **Internal Database URL**), `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `NODE_VERSION=22`.
