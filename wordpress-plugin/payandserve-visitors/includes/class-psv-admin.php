@@ -818,8 +818,10 @@ class PSV_Admin {
 			$text( 'color_background', __( 'Kiosk background', 'payandserve-visitors' ), '', 'text', 'class="psv-color" data-default-color="#EEF3FB"' );
 			$toggle( 'use_google_fonts', __( 'Use the Sora & Figtree fonts', 'payandserve-visitors' ), __( 'Loaded from Google Fonts. Turn off to use the system font.', 'payandserve-visitors' ) );
 			echo '</div><h2>' . esc_html__( 'Words on the kiosk', 'payandserve-visitors' ) . '</h2><div class="psv-form-grid">';
-			$text( 'kiosk_title', __( 'Welcome heading', 'payandserve-visitors' ) );
+			$text( 'kiosk_title', __( 'Welcome heading (line 1)', 'payandserve-visitors' ) );
+			$text( 'kiosk_title_2', __( 'Welcome heading (line 2, lighter)', 'payandserve-visitors' ) );
 			$area( 'kiosk_subtitle', __( 'Welcome text', 'payandserve-visitors' ) );
+			$area( 'footer_note', __( 'Footer privacy note', 'payandserve-visitors' ) );
 			$text( 'thank_you_title', __( 'Thank-you heading', 'payandserve-visitors' ) );
 			$area( 'thank_you_message', __( 'Thank-you message', 'payandserve-visitors' ) );
 			$text( 'pass_footer', __( 'Visitor pass footer', 'payandserve-visitors' ) );
@@ -832,7 +834,9 @@ class PSV_Admin {
 			echo '<h2>' . esc_html__( 'Kiosk screen', 'payandserve-visitors' ) . '</h2><div class="psv-form-grid">';
 			$toggle( 'kiosk_fullscreen', __( 'Full-screen kiosk', 'payandserve-visitors' ), __( 'Covers the theme header and footer so the page looks like an app. Override per page with [payandserve_visitors fullscreen="no"].', 'payandserve-visitors' ) );
 			$toggle( 'show_clock', __( 'Show live clock', 'payandserve-visitors' ) );
-			$toggle( 'show_admin_link', __( 'Show a small "Staff" link', 'payandserve-visitors' ) );
+			$toggle( 'show_footer', __( 'Show the footer (privacy note)', 'payandserve-visitors' ) );
+			$toggle( 'show_admin_link', __( 'Show the "Staff sign-in" link', 'payandserve-visitors' ) );
+			$toggle( 'show_watermark', __( 'Show the large faded logo in the background', 'payandserve-visitors' ) );
 			$text( 'auto_reset_seconds', __( 'Return to the start after (seconds)', 'payandserve-visitors' ), __( 'After the thank-you screen. 0 = never.', 'payandserve-visitors' ), 'number', 'min="0" max="600"' );
 			echo '</div><h2>' . esc_html__( 'Photo', 'payandserve-visitors' ) . '</h2><div class="psv-form-grid">';
 			$toggle( 'photo_required', __( 'Photo is required', 'payandserve-visitors' ) );
@@ -860,10 +864,12 @@ class PSV_Admin {
 		if ( 'categories' === $tab ) {
 			$open( 'save_categories' );
 			echo '<h2>' . esc_html__( 'Visitor categories', 'payandserve-visitors' ) . '</h2><p class="psv-muted">' . esc_html__( 'Rename categories, change their order, or turn off the ones you don\'t use. The questions each category asks are built in.', 'payandserve-visitors' ) . '</p>';
-			echo '<table class="psv-table psv-edit-table"><thead><tr><th></th><th>' . esc_html__( 'Name', 'payandserve-visitors' ) . '</th><th>' . esc_html__( 'Short description', 'payandserve-visitors' ) . '</th><th>' . esc_html__( 'Order', 'payandserve-visitors' ) . '</th><th>' . esc_html__( 'Shown', 'payandserve-visitors' ) . '</th></tr></thead><tbody>';
+			echo '<table class="psv-table psv-edit-table"><thead><tr><th></th><th>' . esc_html__( 'Name', 'payandserve-visitors' ) . '</th><th>' . esc_html__( 'Short description', 'payandserve-visitors' ) . '</th><th>' . esc_html__( 'Tile colour', 'payandserve-visitors' ) . '</th><th>' . esc_html__( 'Icon colour', 'payandserve-visitors' ) . '</th><th>' . esc_html__( 'Order', 'payandserve-visitors' ) . '</th><th>' . esc_html__( 'Shown', 'payandserve-visitors' ) . '</th></tr></thead><tbody>';
 			foreach ( PSV_Visitors::categories() as $c ) {
-				$k = esc_attr( $c['slug'] );
-				echo '<tr><td class="psv-cat-ico">' . psv_icon( psv_category_icon_name( $c['slug'] ) ) . '</td><td><input type="text" name="cat[' . $k . '][name]" value="' . esc_attr( $c['name'] ) . '" required maxlength="80" /></td><td><input type="text" name="cat[' . $k . '][description]" value="' . esc_attr( $c['description'] ) . '" maxlength="160" /></td><td><input type="number" class="small-text" name="cat[' . $k . '][sort_order]" value="' . (int) $c['sort_order'] . '" /></td><td><input type="hidden" name="cat[' . $k . '][active]" value="0" /><input type="checkbox" name="cat[' . $k . '][active]" value="1"' . checked( 1, (int) $c['active'], false ) . ' /></td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				$k   = esc_attr( $c['slug'] );
+				$col = psv_category_colors( $c );
+				$def = psv_default_category_colors( $c['slug'] );
+				echo '<tr><td class="psv-cat-ico">' . psv_icon( psv_category_icon_name( $c['slug'] ) ) . '</td><td><input type="text" name="cat[' . $k . '][name]" value="' . esc_attr( $c['name'] ) . '" required maxlength="80" /></td><td><input type="text" name="cat[' . $k . '][description]" value="' . esc_attr( $c['description'] ) . '" maxlength="160" /></td><td><input type="text" class="psv-color" data-default-color="' . esc_attr( $def[0] ) . '" name="cat[' . $k . '][tint]" value="' . esc_attr( $col[0] ) . '" /></td><td><input type="text" class="psv-color" data-default-color="' . esc_attr( $def[1] ) . '" name="cat[' . $k . '][accent]" value="' . esc_attr( $col[1] ) . '" /></td><td><input type="number" class="small-text" name="cat[' . $k . '][sort_order]" value="' . (int) $c['sort_order'] . '" /></td><td><input type="hidden" name="cat[' . $k . '][active]" value="0" /><input type="checkbox" name="cat[' . $k . '][active]" value="1"' . checked( 1, (int) $c['active'], false ) . ' /></td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			}
 			echo '</tbody></table>';
 			$close();
@@ -1136,6 +1142,8 @@ class PSV_Admin {
 					'description' => mb_substr( sanitize_text_field( isset( $row['description'] ) ? $row['description'] : '' ), 0, 160 ),
 					'sort_order'  => isset( $row['sort_order'] ) ? (int) $row['sort_order'] : 0,
 					'active'      => empty( $row['active'] ) ? 0 : 1,
+					'tint'        => isset( $row['tint'] ) && sanitize_hex_color( $row['tint'] ) ? sanitize_hex_color( $row['tint'] ) : '',
+					'accent'      => isset( $row['accent'] ) && sanitize_hex_color( $row['accent'] ) ? sanitize_hex_color( $row['accent'] ) : '',
 				),
 				array( 'slug' => $c['slug'] )
 			);

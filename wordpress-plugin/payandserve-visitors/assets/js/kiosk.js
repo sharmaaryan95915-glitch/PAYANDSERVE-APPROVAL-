@@ -11,6 +11,7 @@
   var S = cfg.settings;
   var main = root.querySelector("[data-psv-main]");
   var heroHTML = main.innerHTML;
+  var foot = root.querySelector("[data-psv-foot]");
   if (root.classList.contains("psv-fullscreen")) {
     document.documentElement.classList.add("psv-lock");
     if (root.parentNode !== document.body) document.body.appendChild(root);
@@ -43,15 +44,26 @@
 
   /* ------------------------------------------------------------ clock */
 
-  var clockEl = root.querySelector("[data-psv-clock] span");
-  if (clockEl) {
-    var fmt;
-    try {
-      fmt = new Intl.DateTimeFormat("en-IN", { timeZone: S.timezone, weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
-    } catch (e) {
-      fmt = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
-    }
-    var tick = function () { clockEl.textContent = fmt.format(new Date()); };
+  var clockBox = root.querySelector("[data-psv-clock]");
+  if (clockBox) {
+    var tz = S.timezone;
+    var mk = function (o) { try { return new Intl.DateTimeFormat("en-IN", Object.assign({ timeZone: tz }, o)); } catch (e) { return new Intl.DateTimeFormat("en-IN", o); } };
+    var fTime = mk({ hour: "2-digit", minute: "2-digit", hour12: true });
+    var fDate = mk({ weekday: "long", day: "numeric", month: "long" });
+    var fZone = mk({ timeZoneName: "short" });
+    var hmEl = clockBox.querySelector("[data-psv-hm]"), apEl = clockBox.querySelector("[data-psv-ampm]");
+    var dEl = clockBox.querySelector("[data-psv-date]"), zEl = clockBox.querySelector("[data-psv-tz]");
+    var zone = "";
+    try { var zp = fZone.formatToParts(new Date()).filter(function (p) { return p.type === "timeZoneName"; })[0]; zone = zp ? zp.value : ""; } catch (e) {}
+    if (tz === "Asia/Kolkata" || zone === "GMT+5:30") zone = "IST";
+    var tick = function () {
+      var now = new Date();
+      var parts = fTime.format(now).toUpperCase().split(" ");
+      hmEl.textContent = parts[0];
+      apEl.textContent = parts[1] || "";
+      dEl.textContent = fDate.format(now);
+      zEl.textContent = zone;
+    };
     tick();
     setInterval(tick, 1000);
   }
@@ -98,6 +110,8 @@
   function render() {
     clearTimeout(resetTimer); clearInterval(countdownTimer);
     bumpIdle();
+    if (foot) foot.hidden = state.step !== "category";
+    root.classList.toggle("is-home", state.step === "category");
     if (state.step === "category") return renderCategories();
     if (state.step === "done") return renderDone();
     var cat = catBySlug(state.category);
@@ -122,9 +136,9 @@
   }
 
   function renderCategories() {
-    main.innerHTML = heroHTML + '<div class="psv-cats">' + cfg.categories.map(function (c, i) {
-      return '<button type="button" class="psv-cat" data-cat="' + esc(c.slug) + '" style="--i:' + i + '"><span class="psv-cat-icon">' + c.icon + '</span><span class="psv-cat-text"><strong>' + esc(c.name) + "</strong><small>" + esc(c.description) + '</small></span><span class="psv-cat-go">' + icon("arrow-right") + "</span></button>";
-    }).join("") + "</div>";
+    main.innerHTML = heroHTML + '<section class="psv-cats" aria-label="Choose your visitor type">' + cfg.categories.map(function (c, i) {
+      return '<button type="button" class="psv-cat" data-cat="' + esc(c.slug) + '" style="--i:' + i + ';--tint:' + esc(c.tint) + ';--accent:' + esc(c.accent) + '"><span class="psv-cat-icon">' + c.icon + '</span><strong>' + esc(c.name) + "</strong><small>" + esc(c.description) + '</small><span class="psv-cat-go">' + icon("arrow-right") + "</span></button>";
+    }).join("") + "</section>";
     Array.prototype.forEach.call(main.querySelectorAll("[data-cat]"), function (b) {
       b.addEventListener("click", function () {
         state.category = b.getAttribute("data-cat");
@@ -551,7 +565,12 @@
   function renderDone() {
     var r = state.result;
     var secs = S.autoReset;
-    var h = '<div class="psv-done"><div class="psv-success-mark" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-15"/></svg></div>' +
+    var colors = ["#2CC7EE", "#2E6BF6", "#FFB21E", "#12B886", "#F2545B", "#6C4BF0"], bits = "";
+    for (var ci = 0; ci < 36; ci++) {
+      var ang = (ci / 36) * Math.PI * 2, dist = 140 + ((ci * 47) % 120);
+      bits += '<i style="--dx:' + (Math.cos(ang) * dist).toFixed(0) + "px;--dy:" + (Math.sin(ang) * dist + 60).toFixed(0) + "px;--rot:" + ((ci * 73) % 360) + "deg;background:" + colors[ci % 6] + ";border-radius:" + (ci % 3 === 0 ? "99px" : "2px") + ";animation-delay:" + (ci % 6) * 25 + 'ms"></i>';
+    }
+    var h = '<div class="psv-done"><div class="psv-success-mark" aria-hidden="true">' + bits + '<span class="psv-success-disc"><svg viewBox="0 0 52 52"><path d="M15 27l7 7 15-15"/></svg></span></div>' +
       '<h1 class="psv-done-title">' + esc(S.thankYouTitle) + "</h1><p class=\"psv-done-msg\">" + esc(S.thankYouMessage) + "</p>" +
       '<div class="psv-pass" data-pass><div class="psv-pass-head"><img src="' + esc(S.logoUrl) + '" alt="" /><div><strong>' + esc(S.companyName) + "</strong><span>Visitor pass</span></div></div>" +
       '<div class="psv-pass-body"><div class="psv-pass-photo">' + (state.photo ? '<img src="' + state.photo.url + '" alt="" />' : icon("user-round")) + "</div>" +
@@ -631,5 +650,15 @@
   }
 
   resetState();
+  if (cfg.startCategory && catBySlug(cfg.startCategory)) {
+    state.category = cfg.startCategory;
+    state.step = "about";
+    // Clear ?category= so the next visitor starts from the welcome screen.
+    try {
+      var u = new URL(window.location.href);
+      u.searchParams.delete("category");
+      window.history.replaceState(null, "", u.toString());
+    } catch (e) {}
+  }
   render();
 })();

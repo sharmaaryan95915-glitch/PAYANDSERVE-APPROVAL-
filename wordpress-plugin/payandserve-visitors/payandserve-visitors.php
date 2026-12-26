@@ -3,7 +3,7 @@
  * Plugin Name:       Pay&Serve Visitor Management
  * Plugin URI:        https://github.com/sharmaaryan95915-glitch/PAYANDSERVE-APPROVAL-
  * Description:       Smart visitor check-in kiosk with live photo capture, digital visitor passes, an admin dashboard, visitor history, CSV/Excel export, printing and analytics. Add the [payandserve_visitors] shortcode to any page.
- * Version:           1.0.0
+ * Version:           1.1.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Pay&Serve
@@ -18,8 +18,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PSV_VERSION', '1.0.0' );
-define( 'PSV_DB_VERSION', '1' );
+define( 'PSV_VERSION', '1.1.0' );
+define( 'PSV_DB_VERSION', '2' );
 define( 'PSV_FILE', __FILE__ );
 define( 'PSV_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PSV_URL', plugin_dir_url( __FILE__ ) );

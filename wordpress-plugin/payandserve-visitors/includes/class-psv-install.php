@@ -124,6 +124,8 @@ class PSV_Install {
   description varchar(200) NOT NULL DEFAULT '',
   sort_order int(11) NOT NULL DEFAULT 0,
   active tinyint(1) NOT NULL DEFAULT 1,
+  tint varchar(7) NOT NULL DEFAULT '',
+  accent varchar(7) NOT NULL DEFAULT '',
   PRIMARY KEY  (slug)
 ) {$c};"
 		);
@@ -159,19 +161,38 @@ class PSV_Install {
 	public static function seed() {
 		global $wpdb;
 		$cats = array(
-			array( 'interview', 'Job Applicant / Interview Candidate', 'Here for a scheduled interview' ),
-			array( 'ldp-customer', 'LDP Customer', 'Loan & business-development customers' ),
-			array( 'interviewer-hr', 'Interviewer / HR Visitor', 'External panelists and HR partners' ),
-			array( 'business-partner', 'Business Partner', 'Partners, vendors and merchants' ),
-			array( 'general', 'General Visitor', 'Any other planned visit' ),
-			array( 'job-seeker', 'Job Seeker', 'Dropping in to explore openings' ),
-			array( 'employee-guest', 'Employee Guest', 'Family or friends of an employee' ),
-			array( 'other', 'Other', 'Something else' ),
+			array( 'interview', 'Job Applicant / Interview Candidate', 'You have an interview scheduled with us today.' ),
+			array( 'ldp-customer', 'LDP Customer', 'Loans, credit lines and business support.' ),
+			array( 'interviewer-hr', 'Interviewer / HR Visitor', 'Panelists, recruiters and HR partners.' ),
+			array( 'business-partner', 'Business Partner', 'Partners, merchants, vendors and distributors.' ),
+			array( 'general', 'General Visitor', 'A planned visit or a meeting with our team.' ),
+			array( 'job-seeker', 'Job Seeker', 'Walk in to explore openings and drop your résumé.' ),
+			array( 'employee-guest', 'Employee Guest', 'Family or friends visiting someone who works here.' ),
+			array( 'other', 'Other', 'Not sure which one fits? Start here.' ),
 		);
-		$t    = psv_table( 'categories' );
+		$old_desc = array(
+			'interview'        => 'Here for a scheduled interview',
+			'ldp-customer'     => 'Loan & business-development customers',
+			'interviewer-hr'   => 'External panelists and HR partners',
+			'business-partner' => 'Partners, vendors and merchants',
+			'general'          => 'Any other planned visit',
+			'job-seeker'       => 'Dropping in to explore openings',
+			'employee-guest'   => 'Family or friends of an employee',
+			'other'            => 'Something else',
+		);
+		$t        = psv_table( 'categories' );
 		foreach ( $cats as $i => $c ) {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$t} (slug, name, description, sort_order, active) VALUES (%s, %s, %s, %d, 1)", $c[0], $c[1], $c[2], $i + 1 ) );
+			// Website tile colours, only where none are set yet.
+			$col = psv_default_category_colors( $c[0] );
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( $wpdb->prepare( "UPDATE {$t} SET tint = %s, accent = %s WHERE slug = %s AND tint = ''", $col[0], $col[1], $c[0] ) );
+			// Replace the 1.0 default wording with the website wording (custom wording is left alone).
+			if ( isset( $old_desc[ $c[0] ] ) ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query( $wpdb->prepare( "UPDATE {$t} SET description = %s WHERE slug = %s AND description = %s", $c[2], $c[0], $old_desc[ $c[0] ] ) );
+			}
 		}
 
 		$d = psv_table( 'departments' );

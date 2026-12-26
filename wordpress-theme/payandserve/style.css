@@ -1,0 +1,16 @@
+/*
+Theme Name: Pay&Serve
+Theme URI: https://payandserve.in/
+Author: Pay&Serve
+Description: The Pay&Serve website design for WordPress. The home page is the visitor welcome screen with the eight colour-coded visitor types, a live IST clock and the faded brand mark; pages and posts use the same look. Everything — logo, colours, fonts, wording, header, footer and layout — is editable in Appearance → Customize. Works on its own and pairs with the Pay&Serve Visitor Management plugin.
+Version: 1.0.0
+Requires at least: 5.8
+Tested up to: 6.8
+Requires PHP: 7.4
+License: GNU General Public License v2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+Text Domain: payandserve
+Tags: custom-logo, custom-menu, featured-images, threaded-comments, translation-ready, one-column, custom-colors, footer-widgets, block-styles, wide-blocks
+*/
+
+/* All styles live in assets/css/theme.css. */

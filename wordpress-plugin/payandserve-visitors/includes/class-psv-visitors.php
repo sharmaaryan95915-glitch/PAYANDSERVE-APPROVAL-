@@ -38,7 +38,7 @@ class PSV_Visitors {
 	public static function categories( $active_only = false ) {
 		global $wpdb;
 		if ( ! isset( self::$cache['cats'] ) ) {
-			self::$cache['cats'] = $wpdb->get_results( 'SELECT slug, name, description, sort_order, active FROM ' . psv_table( 'categories' ) . ' ORDER BY sort_order, name', ARRAY_A );
+			self::$cache['cats'] = $wpdb->get_results( 'SELECT slug, name, description, sort_order, active, tint, accent FROM ' . psv_table( 'categories' ) . ' ORDER BY sort_order, name', ARRAY_A );
 		}
 		$rows = self::$cache['cats'] ? self::$cache['cats'] : array();
 		return $active_only ? array_values( array_filter( $rows, function ( $r ) {

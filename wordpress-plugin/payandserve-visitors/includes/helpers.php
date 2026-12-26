@@ -237,3 +237,58 @@ function psv_logo_url() {
 function psv_states() {
 	return array( 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal', 'Andaman and Nicobar Islands', 'Chandigarh', 'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Jammu and Kashmir', 'Ladakh', 'Lakshadweep', 'Puducherry' );
 }
+
+/**
+ * Website tile colours per category: [ background tint, accent ].
+ *
+ * @param string $slug Category.
+ */
+function psv_default_category_colors( $slug ) {
+	$map = array(
+		'interview'        => array( '#E4F0FF', '#2E6BF6' ),
+		'ldp-customer'     => array( '#DFF7F0', '#0E9F74' ),
+		'interviewer-hr'   => array( '#EEE8FF', '#6C4BF0' ),
+		'business-partner' => array( '#FFF1D6', '#D98A00' ),
+		'general'          => array( '#DDF5FC', '#0FA3C9' ),
+		'job-seeker'       => array( '#FFE6EC', '#E0456B' ),
+		'employee-guest'   => array( '#E7F6DF', '#4A9F2A' ),
+		'other'            => array( '#ECEFF5', '#56627D' ),
+	);
+	return isset( $map[ $slug ] ) ? $map[ $slug ] : array( '#ECEFF5', '#56627D' );
+}
+
+/**
+ * Colours of a category row, falling back to the defaults.
+ *
+ * @param array $c Category row.
+ */
+function psv_category_colors( array $c ) {
+	$d = psv_default_category_colors( $c['slug'] );
+	return array(
+		! empty( $c['tint'] ) ? $c['tint'] : $d[0],
+		! empty( $c['accent'] ) ? $c['accent'] : $d[1],
+	);
+}
+
+/**
+ * Company name as HTML with the "&" in the accent colour, like the website logo.
+ *
+ * @param string $name Name.
+ */
+function psv_brand_name_html( $name ) {
+	return str_replace( '&amp;', '<span class="psv-amp">&amp;</span>', esc_html( $name ) );
+}
+
+/**
+ * URL of the kiosk page, optionally opening a category straight away.
+ *
+ * @param string $category Category slug.
+ */
+function psv_kiosk_url( $category = '' ) {
+	$id  = (int) PSV_Settings::get( 'kiosk_page_id' );
+	$url = $id && 'publish' === get_post_status( $id ) ? get_permalink( $id ) : '';
+	if ( $url && $category ) {
+		$url = add_query_arg( 'category', $category, $url );
+	}
+	return $url;
+}

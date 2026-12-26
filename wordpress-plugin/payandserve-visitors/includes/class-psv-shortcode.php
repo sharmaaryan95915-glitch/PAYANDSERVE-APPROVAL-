@@ -53,12 +53,30 @@ class PSV_Shortcode {
 	}
 
 	/**
+	 * Category to open straight away: from the shortcode or ?category= (e.g. links from the theme's home page).
+	 *
+	 * @param string $att Shortcode attribute.
+	 */
+	private static function start_category( $att ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only choice of the first screen.
+		$slug = $att ? sanitize_key( $att ) : ( isset( $_GET['category'] ) ? sanitize_key( wp_unslash( $_GET['category'] ) ) : '' );
+		return $slug && PSV_Visitors::category_exists( $slug, true ) ? $slug : '';
+	}
+
+	/**
 	 * Shortcode output.
 	 *
 	 * @param array $atts Attributes: fullscreen="yes|no".
 	 */
 	public static function render( $atts = array() ) {
-		$atts = shortcode_atts( array( 'fullscreen' => '' ), $atts, 'payandserve_visitors' );
+		$atts = shortcode_atts(
+			array(
+				'fullscreen' => '',
+				'category'   => '',
+			),
+			$atts,
+			'payandserve_visitors'
+		);
 		$s    = PSV_Settings::all();
 		if ( ! wp_style_is( 'psv-kiosk', 'registered' ) ) {
 			self::register_assets();
@@ -72,7 +90,10 @@ class PSV_Shortcode {
 
 		$cats = array();
 		foreach ( PSV_Visitors::categories( true ) as $c ) {
+			$col    = psv_category_colors( $c );
 			$cats[] = array(
+				'tint'        => $col[0],
+				'accent'      => $col[1],
 				'slug'        => $c['slug'],
 				'name'        => $c['name'],
 				'description' => $c['description'],
@@ -89,11 +110,12 @@ class PSV_Shortcode {
 			);
 		}
 		$icons = array();
-		foreach ( array( 'camera', 'refresh-cw', 'upload', 'check', 'printer', 'download', 'arrow-left', 'arrow-right', 'clock', 'file-text', 'image', 'circle-check', 'triangle-alert', 'pencil', 'sparkles', 'x', 'user-round' ) as $n ) {
+		foreach ( array( 'camera', 'refresh-cw', 'upload', 'check', 'printer', 'download', 'arrow-left', 'arrow-right', 'clock', 'file-text', 'image', 'circle-check', 'triangle-alert', 'pencil', 'sparkles', 'x', 'user-round', 'house' ) as $n ) {
 			$icons[ $n ] = psv_icon( $n );
 		}
 		$config = array(
 			'restUrl'     => esc_url_raw( rest_url( 'psv/v1/register' ) ),
+			'startCategory' => self::start_category( $atts['category'] ),
 			'categories'  => $cats,
 			'departments' => $depts,
 			'states'      => psv_states(),
@@ -125,28 +147,39 @@ class PSV_Shortcode {
 		ob_start();
 		?>
 		<div class="psv-kiosk<?php echo $fullscreen ? ' psv-fullscreen' : ''; ?>" data-psv-kiosk>
+			<?php if ( $s['show_watermark'] ) : ?>
+				<img class="psv-watermark" src="<?php echo esc_url( psv_logo_url() ); ?>" alt="" aria-hidden="true" />
+			<?php endif; ?>
 			<header class="psv-top">
-				<div class="psv-brand">
+				<a class="psv-brand" href="<?php echo esc_url( home_url( '/' ) ); ?>" aria-label="<?php echo esc_attr( $s['company_name'] ); ?>">
 					<img src="<?php echo esc_url( psv_logo_url() ); ?>" alt="" width="44" height="44" />
-					<div>
-						<div class="psv-brand-name"><?php echo esc_html( $s['company_name'] ); ?></div>
-						<div class="psv-brand-sub"><?php esc_html_e( 'Visitor check-in', 'payandserve-visitors' ); ?></div>
-					</div>
-				</div>
+					<span>
+						<span class="psv-brand-name"><?php echo psv_brand_name_html( $s['company_name'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in helper. ?></span>
+						<span class="psv-brand-sub"><?php esc_html_e( 'Visitor check-in', 'payandserve-visitors' ); ?></span>
+					</span>
+				</a>
 				<?php if ( $s['show_clock'] ) : ?>
-					<div class="psv-clock" data-psv-clock aria-live="off"><?php echo psv_icon( 'clock' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><span></span></div>
-				<?php endif; ?>
-				<?php if ( $s['show_admin_link'] ) : ?>
-					<a class="psv-staff-link" href="<?php echo esc_url( admin_url( 'admin.php?page=psv-dashboard' ) ); ?>"><?php esc_html_e( 'Staff', 'payandserve-visitors' ); ?></a>
+					<div class="psv-clock" data-psv-clock aria-live="off">
+						<div class="psv-clock-time"><span data-psv-hm>--:--</span><small data-psv-ampm></small></div>
+						<div class="psv-clock-date"><span data-psv-date></span> · <span data-psv-tz></span></div>
+					</div>
 				<?php endif; ?>
 			</header>
 			<main class="psv-main" data-psv-main>
 				<section class="psv-hero">
-					<h1><?php echo esc_html( $s['kiosk_title'] ); ?></h1>
-					<p><?php echo esc_html( $s['kiosk_subtitle'] ); ?></p>
+					<h1><?php echo esc_html( $s['kiosk_title'] ); ?><?php if ( '' !== trim( $s['kiosk_title_2'] ) ) : ?><span><?php echo esc_html( $s['kiosk_title_2'] ); ?></span><?php endif; ?></h1>
+					<?php if ( '' !== trim( $s['kiosk_subtitle'] ) ) : ?><p><?php echo esc_html( $s['kiosk_subtitle'] ); ?></p><?php endif; ?>
 				</section>
 				<noscript><p class="psv-alert"><?php esc_html_e( 'Please turn on JavaScript to check in.', 'payandserve-visitors' ); ?></p></noscript>
 			</main>
+			<?php if ( $s['show_footer'] || $s['show_admin_link'] ) : ?>
+				<footer class="psv-foot" data-psv-foot>
+					<p><?php if ( $s['show_footer'] ) : ?><?php echo psv_icon( 'shield-check' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php echo esc_html( $s['footer_note'] ); ?><?php endif; ?></p>
+					<?php if ( $s['show_admin_link'] ) : ?>
+						<a href="<?php echo esc_url( wp_login_url( admin_url( 'admin.php?page=psv-dashboard' ) ) ); ?>"><?php esc_html_e( 'Staff sign-in', 'payandserve-visitors' ); ?></a>
+					<?php endif; ?>
+				</footer>
+			<?php endif; ?>
 			<script type="application/json" data-psv-config><?php echo wp_json_encode( $config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ); ?></script>
 		</div>
 		<?php

@@ -1,0 +1,6 @@
+/* Block editor: same fonts and colours as the site. */
+body { font-family: Figtree, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #3A4A6B; font-size: 17px; line-height: 1.75; }
+h1, h2, h3, h4, h5, h6, .editor-post-title__input { font-family: Sora, Figtree, sans-serif; color: #0A1A3F; letter-spacing: -.02em; }
+a { color: #2E6BF6; }
+.wp-block-button__link { background: #2E6BF6; border-radius: 12px; font-weight: 600; }
+blockquote { border-left: 4px solid #2CC7EE; padding-left: 20px; }
